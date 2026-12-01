@@ -236,6 +236,7 @@ class SpaceTimeScheduler:
         mode: int,
     ) -> list[Step]:
         """Search for one drone route in the reservation table.
+            Using A* algorithm.
 
         Args:
             network: Network in which to search.
