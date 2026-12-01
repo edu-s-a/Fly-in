@@ -36,6 +36,7 @@ class Pathfinder:
 
     def find_path(self, start: Zone, end: Zone) -> Path:
         """Find the lowest-cost path between two zones.
+            Using Dijkstra's algorithm.
 
         Args:
             start: Zone at the beginning of the route.
@@ -98,7 +99,7 @@ class Pathfinder:
 
     def distances_to(self, end: Zone) -> dict[str, int]:
         """Compute the minimum cost from every reachable zone to end.
-
+            Using Dijkstra's algorithm backwards.
         Args:
             end: Destination zone used as the distance search origin.
 
