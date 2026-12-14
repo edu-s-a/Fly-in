@@ -219,8 +219,6 @@ class SpaceTimeScheduler:
                 continue
             if not table.link_free(link, depart):
                 continue
-            if cost == 2 and not table.link_free(link, depart + 1):
-                continue
             if not table.zone_free(neighbor, arrive):
                 continue
             step = Step(neighbor, link, depart, arrive)
@@ -327,8 +325,6 @@ class SpaceTimeScheduler:
         """
         for index, step in enumerate(steps):
             table.reserve_link(step.link, step.depart)
-            if step.arrive > step.depart:
-                table.reserve_link(step.link, step.depart + 1)
             if index + 1 < len(steps):
                 leave = steps[index + 1].depart
                 for turn in range(step.arrive, leave):
