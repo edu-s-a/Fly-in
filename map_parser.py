@@ -9,11 +9,13 @@ class MapParser:
     """Parse map files into network objects.
 
     Attributes:
+        MAX_DRONES: Upper drone limit.
         _ZONE_KEYWORDS: Mapping of map keywords to zone roles.
         _ZONE_KEYS: Metadata keys accepted for zone declarations.
         _CONNECTION_KEYS: Metadata keys accepted for connection declarations.
     """
 
+    MAX_DRONES = 10_000
     _ZONE_KEYWORDS: dict[str, ZoneRole] = {
         "start_hub": ZoneRole.START,
         "end_hub": ZoneRole.END,
@@ -120,9 +122,7 @@ class MapParser:
         keyword, sep, value = line.partition(":")
         if not sep or keyword.strip() != "nb_drones":
             raise ParseError("nb_drones must be the first line", line_no)
-        nb_drones = self._parse_positive_int(
-            value.strip(), "nb_drones", line_no
-        )
+        nb_drones = self._parse_nb_drones(value.strip(), line_no)
         return Network(nb_drones)
 
     def _split_metadata(self, value: str, line_no: int
@@ -304,7 +304,8 @@ class MapParser:
             return int(text)
         except ValueError:
             raise ParseError(
-                f"{what} must be an integer, got '{text}'", line
+                f"{what} must be an integer, got '{self._shorten(text)}'",
+                line,
             ) from None
 
     def _parse_positive_int(self, text: str, what: str, line: int) -> int:
@@ -324,6 +325,62 @@ class MapParser:
         value = self._parse_int(text, what, line)
         if value <= 0:
             raise ParseError(
-                f"{what} must be a positive integer, got '{text}'", line
+                f"{what} must be a positive integer, "
+                f"got '{self._shorten(text)}'",
+                line,
             )
+        return value
+
+    @staticmethod
+    def _shorten(text: str, limit: int = 20) -> str:
+        """Shorten text to a maximum length, appending an ellipsis if needed.
+
+        Args:
+            text: Text to shorten.
+            limit: Maximum length before the ellipsis is appended.
+
+        Returns:
+            The original text if it fits within the limit, otherwise a
+            shortened version ending in an ellipsis.
+        """
+        if len(text) <= limit:
+            return text
+        return text[:limit] + "..."
+
+    def _too_many(self, text: str, line_no: int) -> ParseError:
+        """Create an error for a drone count that exceeds the maximum.
+
+        Args:
+            text: Text representing the drone count.
+            line_no: 1-based line number in the map file.
+
+        Returns:
+            ParseError describing the excessive drone count.
+        """
+        return ParseError(
+            f"nb_drones must be at most {self.MAX_DRONES}, "
+            f"got '{self._shorten(text)}'",
+            line_no,
+        )
+
+    def _parse_nb_drones(self, text: str, line_no: int) -> int:
+        """Parse and validate the number of drones.
+
+        Args:
+            text: Text representing the drone count.
+            line_no: 1-based line number in the map file.
+
+        Returns:
+            Parsed drone count.
+
+        Raises:
+            ParseError: If the count is not a positive integer or exceeds
+                the maximum number of drones.
+        """
+        digits = text.lstrip("0")
+        if text.isdigit() and len(digits) > len(str(self.MAX_DRONES)):
+            raise self._too_many(text, line_no)
+        value = self._parse_positive_int(text, "nb_drones", line_no)
+        if value > self.MAX_DRONES:
+            raise self._too_many(text, line_no)
         return value
