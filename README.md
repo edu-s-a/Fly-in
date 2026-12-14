@@ -129,7 +129,6 @@ python3 fly_in.py [OPTIONS] <map_file>
 | *(none)* | Prints one line per turn, in the graded format. Colors are used only when stdout is a terminal. |
 | `--visual` | Prints a map legend, then for every turn the turn line followed by the zones that hold drones and the drones in flight. Always colored. |
 | `--no-color` | Disables all ANSI colors. The `NO_COLOR` environment variable has the same effect. |
-| `--capacity-info` | After each turn line, prints zone occupancy (`Y/Z drones`) and connection usage (`Y/Z capacity used`). |
 | `--stats` | Prints the secondary metrics (turns, drones moved per turn, average turns per drone, total path cost) to **stderr**. |
 
 Flags can be combined and placed in any position. Normal output goes to
@@ -205,7 +204,7 @@ connection: tunnelB-goal
 - A drone leaving a zone frees its place **in the same turn**.
 - A connection carries at most `max_link_capacity` drones per turn, and drones
   crossing in opposite directions both count.
-- A restricted crossing occupies the connection for **both** turns. The
+- A restricted crossing uses the connection on its departure turn, and the connection is freed on the arrival turn The
   destination must have room at the moment of arrival.
 
 ---
@@ -266,11 +265,9 @@ connection: r-e
 ```console
 $ ./fly_in.py restricted.txt
 D1-s-r
-D1-r
-D1-e D2-s-r
-D2-r
-D2-e D3-s-r
-D3-r
+D1-r D2-s-r
+D1-e D2-r D3-s-r
+D2-e D3-r
 D3-e
 ```
 
@@ -278,23 +275,6 @@ D3-e
 is its arrival. The connection can only start a new crossing every two turns
 because the link capacity is 1.
 
-### Capacity information (`--capacity-info`)
-
-```console
-$ ./fly_in.py --capacity-info example.txt
-D1-waypoint
-  Zone start: 1/unlimited drones
-  Zone waypoint: 1/1 drones
-  Connection start-waypoint: 1/1 capacity used
-D1-goal D2-waypoint
-  Zone waypoint: 1/1 drones
-  Zone goal: 1/unlimited drones
-  Connection waypoint-goal: 1/1 capacity used
-  Connection start-waypoint: 1/1 capacity used
-D2-goal
-  Zone goal: 2/unlimited drones
-  Connection waypoint-goal: 1/1 capacity used
-```
 
 ### Visual mode (`--visual`)
 
@@ -369,7 +349,7 @@ flowchart LR
 |---|---|---|
 | Departure turn | `t + 1` | `t + 1` |
 | Arrival turn | `t + 1` | `t + 2` |
-| Link reserved at | `t + 1` | `t + 1` and `t + 2` |
+| Link reserved at | `t + 1` | `t + 1` |
 | Destination must be free at | `t + 1` | `t + 2` |
 | Token on departure turn | `D1-zone` | `D1-zoneA-zoneB` |
 
@@ -460,6 +440,7 @@ are computed once per run and reused by every search.
   bottlenecks.
 - A cost other than 1 or 2 would need changes in the drone transit state, the
   simulator accounting, and the scheduler's link reservation.
+- Drones capped at 10.000 to ensure PC doesn't freeze.
 
 ---
 
@@ -626,8 +607,7 @@ How the colors work:
   `--no-color` or `NO_COLOR`.
 
 Why it helps: a reader can see which zones are crowded, where a drone is
-waiting, and how restricted crossings span two turns. The `--capacity-info`
-flag adds the exact numbers the validator checked.
+waiting, and how restricted crossings span two turns.
 
 ---
 
@@ -639,6 +619,7 @@ and no traceback.
 | Case | Message |
 |---|---|
 | Missing or misplaced `nb_drones` | `Error: line 1: nb_drones must be the first line` |
+| `nb_drones` too large| `Error: line 1: nb_drones must be at most N, got '...'` |
 | Empty file | `Error: file contains no nb_drones` |
 | Invalid zone type | `Error: line 4: invalid zone type 'fast', expected one of: normal, blocked, restricted, priority` |
 | Non-positive capacity | `Error: line 4: max_drones must be a positive integer, got '0'` |
@@ -658,16 +639,16 @@ run is also validated by the simulator.
 
 | Map | Drones | Target | Result | |
 |---|---|---|---|---|
-| Linear path | 2 | ≤ 6 | **4** | ✅ |
-| Simple fork | 4 | ≤ 8 | **4** | ✅ |
-| Basic capacity | 4 | ≤ 6 | **4** | ✅ |
-| Dead end trap | 5 | ≤ 12 | **8** | ✅ |
-| Circular loop | 6 | ≤ 15 | **15** | ✅ |
-| Priority puzzle | 5 | ≤ 12 | **7** | ✅ |
-| Maze nightmare | 8 | ≤ 30 | **13** | ✅ |
-| Capacity hell | 12 | ≤ 35 | **16** | ✅ |
-| Ultimate challenge | 15 | ≤ 45 | **26** | ✅ |
-| **The Impossible Dream** (challenger) | 25 | record 45 | **43** | 🏆 |
+| Linear path | 2 | 4 | **4** | ✅ |
+| Simple fork | 4 | 4 | **4** | ✅ |
+| Basic capacity | 4 | 4 | **4** | ✅ |
+| Dead end trap | 5 | 8 | **8** | ✅ |
+| Circular loop | 6 | 10 | **10** | ✅ |
+| Priority puzzle | 5 | 6 | **6** | ✅ |
+| Maze nightmare | 8 | 13 | **13** | ✅ |
+| Capacity hell | 12 | 16 | **16** | ✅ |
+| Ultimate challenge | 15 | 26 | **26** | ✅ |
+| **The Impossible Dream** (challenger) | 25 |  43 | **43** | 🏆 |
 
 On the challenger map the start and the end each have a single capacity-1
 connection, so no schedule can finish before turn 43. The result matches that
@@ -694,7 +675,6 @@ Every map solves in under two seconds, including the Poetry start-up.
 ├── space_time_scheduler.py # the planner
 ├── simulation.py           # rule enforcement and execution
 ├── renderer.py             # colors, visual mode, capacity info
-├── maps/                   # official and custom maps
 ├── Makefile                # install, run, debug, clean, lint
 ├── pyproject.toml          # dependencies and mypy configuration
 └── README.md
@@ -712,8 +692,7 @@ Every map solves in under two seconds, including the Poetry start-up.
 - Tetrotibo: https://tetrotibo.itch.io/flyinsarcade
 - Python documentation: [`heapq`](https://docs.python.org/3/library/heapq.html),
   [`dataclasses`](https://docs.python.org/3/library/dataclasses.html),
-  [`typing`](https://docs.python.org/3/library/typing.html),
-  [`abc`](https://docs.python.org/3/library/abc.html).
+  [`typing`](https://docs.python.org/3/library/typing.html).
 - Additional heapq: https://www.geeksforgeeks.org/python/heap-queue-or-heapq-in-python/
 
 - [flake8](https://flake8.pycqa.org/) and [mypy](https://mypy.readthedocs.io/)
