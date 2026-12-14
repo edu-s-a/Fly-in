@@ -188,7 +188,7 @@ class Simulation:
         instant = [move for move in moves if move.cost == 1]
         slow = [move for move in moves if move.cost == 2]
         self._check_zone_capacity(moves, instant, forced)
-        links = self._check_link_capacity(moves, forced)
+        links = self._check_link_capacity(moves)
         return self._apply(instant, slow, forced, links)
 
     def _owns(self, drone: Drone) -> bool:
@@ -287,9 +287,7 @@ class Simulation:
                     f"zone '{name}' over capacity ({occupants}/{capacity})"
                 )
 
-    def _check_link_capacity(
-        self, moves: list[Move], forced: list[Drone]
-    ) -> dict[str, tuple[int, int]]:
+    def _check_link_capacity(self, moves: list[Move]) -> None:
         """Validate and summarize connection usage for the current turn.
 
         Args:
@@ -302,15 +300,13 @@ class Simulation:
         Raises:
             SimulationError: If a connection exceeds its capacity.
         """
-        links = [move.connection for move in moves]
-        links += [drone.connection for drone in forced]
         usage: dict[frozenset[str], int] = {}
         seen: dict[frozenset[str], Connection] = {}
-        for link in links:
+        for move in moves:
+            link = move.connection
             key = frozenset((link.zone_1.name, link.zone_2.name))
             usage[key] = usage.get(key, 0) + 1
             seen[key] = link
-        report: dict[str, tuple[int, int]] = {}
         for key, used in usage.items():
             link = seen[key]
             if used > link.max_link_capacity:
@@ -318,8 +314,6 @@ class Simulation:
                     f"connection '{link.name}' over capacity "
                     f"({used}/{link.max_link_capacity})"
                 )
-            report[link.name] = (used, link.max_link_capacity)
-        return report
 
     def _zone_usage(self) -> dict[str, tuple[int, int | None]]:
         """Build a report of drones currently occupying each zone.
